@@ -1,0 +1,113 @@
+# 量化回测管理平台配置文件
+
+# 数据配置
+data:
+  # 数据根目录
+  root_dir: "./data"
+
+  # 支持的数据频率
+  frequencies:
+    - "1d"      # 日线
+    - "1m"      # 1分钟
+    - "5m"      # 5分钟
+    - "15m"     # 15分钟
+    - "30m"     # 30分钟
+    - "60m"     # 60分钟
+
+  # 默认频率
+  default_frequency: "1d"
+
+  # 支持的期货品种
+  symbols:
+    - "RB"  # 螺纹钢
+    - "HC"  # 热轧卷板
+    - "I"   # 铁矿石
+    - "J"   # 焦炭
+    - "JM"  # 焦煤
+    - "FG"  # 玻璃
+    - "MA"  # 甲醇
+    - "TA"  # PTA
+    - "ZC"  # 动力煤
+    - "SF"  # 硅铁
+
+  # 数据更新配置
+  update:
+    # 增量更新起始日期（如果本地无数据）
+    default_start_date: "2020-01-01"
+
+    # 数据质量检查
+    validation:
+      check_missing: true
+      check_outliers: true
+      max_return_threshold: 0.2  # 最大涨跌幅阈值
+
+  # 复权配置
+  adjust:
+    # 默认复权方式: none, pre, post, ratio
+    default_method: "pre"
+
+    # 缓存复权数据
+    enable_cache: true
+    cache_dir: "./data/processed/cache"
+
+# RiceQuant配置
+rqdata:
+  # 是否使用RiceQuant数据源
+  enabled: true
+
+  # 认证信息（请从环境变量读取，不要硬编码）
+  # export RQDATA_USERNAME="your_username"
+  # export RQDATA_PASSWORD="your_password"
+
+  # 连接超时（秒）
+  timeout: 30
+
+# 工作空间配置
+workspace:
+  root_dir: "./workspace"
+
+  # 因子配置
+  factors:
+    dir: "./workspace/factors"
+    registry_db: "./workspace/factors/factor_registry.db"
+
+  # 策略配置
+  strategies:
+    dir: "./workspace/strategies"
+    registry_db: "./workspace/strategies/strategy_registry.db"
+
+# AI配置
+ai:
+  # LLM提供商: openai, deepseek, claude, tongyi
+  provider: "deepseek"
+
+  # 模型配置
+  deepseek:
+    api_key_env: "DEEPSEEK_API_KEY"  # 从环境变量读取
+    base_url: "https://api.deepseek.com/v1"
+    model: "deepseek-chat"
+    temperature: 0.3
+
+  openai:
+    api_key_env: "OPENAI_API_KEY"
+    model: "gpt-4"
+    temperature: 0.3
+
+  # 生成配置
+  generation:
+    max_retries: 3
+    timeout: 60
+
+# 日志配置
+logging:
+  level: "INFO"  # DEBUG, INFO, WARNING, ERROR
+  file: "./logs/quant_agent.log"
+  format: "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+
+# 界面配置
+ui:
+  # Web界面端口
+  web_port: 8501
+
+  # 主题
+  theme: "light"  # light, dark
