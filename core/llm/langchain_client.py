@@ -313,12 +313,13 @@ def create_quant_agent(
         LangChainAgent 实例
     """
     from core.data import DataManager
-    from skills import FactorSkill, BacktestSkill, PlotSkill, StrategySkill
+    from skills import FactorSkill, BacktestSkill, PlotSkill, StrategySkill, DataSkill
 
     if data_manager is None:
         data_manager = DataManager()
 
     skills = {
+        'data': DataSkill(data_manager),
         'factor': FactorSkill(data_manager),
         'backtest': BacktestSkill(data_manager),
         'plot': PlotSkill(data_manager),

@@ -3,6 +3,8 @@
 """
 
 import os
+import json
+import shutil
 from typing import List, Optional, Dict, Any
 from datetime import datetime
 
@@ -16,19 +18,53 @@ class DataSkill(BaseSkill):
     数据管理技能
 
     命令：
-    - update: 更新数据
+    - update: 更新数据 (支持自然语言指定时间范围和品种)
     - status: 查看数据状态
     - info: 查看指定频率详情
     - load: 加载数据到内存
+    - versions: 查看数据版本历史
+    - rollback: 回滚到指定版本
     """
 
     def __init__(self, data_manager: DataManager):
         super().__init__(
             name="data",
-            description="数据管理 - 更新、查看、加载期货数据"
+            description="数据管理 - 更新、查看、加载、版本管理期货数据"
         )
         self.data_manager = data_manager
+        self._version_file = os.path.join(tools.workspace.root, "data_versions.json")
+        self._load_versions()
         self.register_commands()
+
+    def _load_versions(self):
+        """加载版本历史"""
+        if os.path.exists(self._version_file):
+            with open(self._version_file, 'r') as f:
+                self._versions = json.load(f)
+        else:
+            self._versions = {}
+
+    def _save_versions(self):
+        """保存版本历史"""
+        os.makedirs(os.path.dirname(self._version_file), exist_ok=True)
+        with open(self._version_file, 'w') as f:
+            json.dump(self._versions, f, ensure_ascii=False, indent=2)
+
+    def _record_version(self, frequency: str, file_path: str, info: Dict):
+        """记录新版本"""
+        if frequency not in self._versions:
+            self._versions[frequency] = []
+
+        version = {
+            "version": len(self._versions[frequency]) + 1,
+            "file_path": file_path,
+            "created_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            "date_range": f"{info.get('start_date', '')} ~ {info.get('end_date', '')}",
+            "symbol_count": info.get('symbol_count', 0),
+            "total_rows": info.get('total_rows', 0)
+        }
+        self._versions[frequency].append(version)
+        self._save_versions()
 
     def register_commands(self):
         """注册子命令"""
@@ -114,6 +150,43 @@ class DataSkill(BaseSkill):
             }
         )
 
+        self.add_command(
+            name="versions",
+            func=self.list_versions,
+            description="查看数据版本历史",
+            args_schema={
+                "type": "object",
+                "properties": {
+                    "frequency": {
+                        "type": "string",
+                        "enum": ["1d", "60m", "30m", "15m", "5m", "1m"],
+                        "description": "数据频率，不指定则显示所有"
+                    }
+                }
+            }
+        )
+
+        self.add_command(
+            name="rollback",
+            func=self.rollback_version,
+            description="回滚到指定数据版本",
+            args_schema={
+                "type": "object",
+                "properties": {
+                    "frequency": {
+                        "type": "string",
+                        "enum": ["1d", "60m", "30m", "15m", "5m", "1m"],
+                        "description": "数据频率"
+                    },
+                    "version": {
+                        "type": "integer",
+                        "description": "版本号"
+                    }
+                },
+                "required": ["frequency", "version"]
+            }
+        )
+
     def update_data(
         self,
         symbols: Optional[List[str]] = None,
@@ -144,11 +217,16 @@ class DataSkill(BaseSkill):
 
             info = self.data_manager.get_data_info(frequency)
 
+            # 记录版本
+            self._record_version(frequency, data_file, info)
+            version_num = len(self._versions.get(frequency, []))
+
             return {
                 "success": True,
                 "message": "数据更新完成",
                 "data_file": data_file,
                 "frequency": frequency,
+                "version": version_num,
                 "symbols_count": info.get('symbol_count', 0),
                 "date_range": f"{info.get('start_date', '')} ~ {info.get('end_date', '')}",
                 "total_rows": info.get('total_rows', 0)
@@ -237,3 +315,69 @@ class DataSkill(BaseSkill):
 
         except Exception as e:
             return {"success": False, "message": f"数据加载失败: {e}"}
+
+    def list_versions(self, frequency: str = None) -> Dict[str, Any]:
+        """列出数据版本历史"""
+        if frequency:
+            versions = self._versions.get(frequency, [])
+            return {
+                "success": True,
+                "frequency": frequency,
+                "count": len(versions),
+                "versions": versions
+            }
+        else:
+            result = {}
+            for freq, versions in self._versions.items():
+                result[freq] = {
+                    "count": len(versions),
+                    "latest": versions[-1] if versions else None
+                }
+            return {
+                "success": True,
+                "frequencies": result
+            }
+
+    def rollback_version(self, frequency: str, version: int) -> Dict[str, Any]:
+        """回滚到指定版本"""
+        versions = self._versions.get(frequency, [])
+
+        if not versions:
+            return {"success": False, "message": f"频率 {frequency} 无版本历史"}
+
+        target = None
+        for v in versions:
+            if v["version"] == version:
+                target = v
+                break
+
+        if target is None:
+            return {"success": False, "message": f"版本 {version} 不存在"}
+
+        old_file = target["file_path"]
+        if not os.path.exists(old_file):
+            return {"success": False, "message": f"版本文件不存在: {old_file}"}
+
+        # 获取当前数据文件路径
+        current_info = self.data_manager.get_data_info(frequency)
+        if current_info.get("exists"):
+            current_file = current_info["file_path"]
+            # 备份当前文件
+            backup_file = current_file + ".backup"
+            if os.path.exists(current_file):
+                shutil.copy2(current_file, backup_file)
+
+        # 复制旧版本到当前位置
+        try:
+            target_dir = self.data_manager.data_root
+            target_file = os.path.join(target_dir, os.path.basename(old_file))
+            shutil.copy2(old_file, target_file)
+
+            return {
+                "success": True,
+                "message": f"已回滚到版本 {version}",
+                "version": target,
+                "file": target_file
+            }
+        except Exception as e:
+            return {"success": False, "message": f"回滚失败: {e}"}
