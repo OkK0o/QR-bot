@@ -18,9 +18,9 @@ call venv\Scripts\activate.bat
 REM 升级 pip
 pip install --upgrade pip -q
 
-REM 安装依赖
+REM 安装依赖 (使用清华源)
 echo 安装依赖...
-pip install -r requirements-docker.txt -q
+pip install -r requirements.txt -i https://pypi.tuna.tsinghua.edu.cn/simple -q
 
 echo.
 echo ========================================
