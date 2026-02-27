@@ -152,7 +152,7 @@ class BacktestSkill(BaseSkill):
         self.add_command(
             name="save_target",
             func=self.save_target,
-            description="保存自定义 target",
+            description="保存自定义 target (配置式)",
             args_schema={
                 "type": "object",
                 "properties": {
@@ -162,6 +162,34 @@ class BacktestSkill(BaseSkill):
                     "config": {"type": "object", "description": "配置"}
                 },
                 "required": ["name", "target_type", "config"]
+            }
+        )
+
+        self.add_command(
+            name="create_target",
+            func=self.create_target,
+            description="创建自定义 target (代码式，Agent 生成计算逻辑)",
+            args_schema={
+                "type": "object",
+                "properties": {
+                    "name": {"type": "string", "description": "Target名称"},
+                    "description": {"type": "string", "description": "描述"},
+                    "code": {"type": "string", "description": "计算代码，函数签名: def calc(data) -> DataFrame"}
+                },
+                "required": ["name", "code"]
+            }
+        )
+
+        self.add_command(
+            name="delete_target",
+            func=self.delete_target,
+            description="删除自定义 target",
+            args_schema={
+                "type": "object",
+                "properties": {
+                    "name": {"type": "string", "description": "Target名称"}
+                },
+                "required": ["name"]
             }
         )
 
@@ -330,7 +358,7 @@ class BacktestSkill(BaseSkill):
         config: Dict,
         description: str = ""
     ) -> Dict[str, Any]:
-        """保存自定义 target"""
+        """保存自定义 target (配置式)"""
         self._custom_targets[name] = {
             "description": description or f"自定义 {target_type}",
             "type": target_type,
@@ -343,6 +371,62 @@ class BacktestSkill(BaseSkill):
             "message": f"Target '{name}' 已保存",
             "target": self._custom_targets[name]
         }
+
+    def create_target(
+        self,
+        name: str,
+        code: str,
+        description: str = ""
+    ) -> Dict[str, Any]:
+        """
+        创建自定义 target (代码式)
+
+        代码格式:
+        ```python
+        def calc(data):
+            # data: 原始数据 DataFrame (multi-index: date, symbol)
+            # 返回: DataFrame (index=date, columns=symbols)
+            close = tools.data.get_field(data, 'closew')
+            return close.shift(-5) / close - 1  # 未来5日收益
+        ```
+        """
+        # 验证代码
+        try:
+            # 检查是否包含 calc 函数
+            if 'def calc' not in code:
+                return {"success": False, "message": "代码必须包含 def calc(data) 函数"}
+
+            # 尝试编译
+            compile(code, '<string>', 'exec')
+        except SyntaxError as e:
+            return {"success": False, "message": f"代码语法错误: {e}"}
+
+        # 保存
+        self._custom_targets[name] = {
+            "description": description or f"自定义代码 target",
+            "type": "code",
+            "code": code
+        }
+        self._save_targets()
+
+        return {
+            "success": True,
+            "message": f"Target '{name}' 已创建",
+            "target": {"name": name, "description": description, "type": "code"}
+        }
+
+    def delete_target(self, name: str) -> Dict[str, Any]:
+        """删除自定义 target"""
+        if name in PRESET_TARGETS:
+            return {"success": False, "message": f"'{name}' 是预定义 target，无法删除"}
+
+        if name not in self._custom_targets:
+            return {"success": False, "message": f"Target '{name}' 不存在"}
+
+        del self._custom_targets[name]
+        self._save_targets()
+
+        return {"success": True, "message": f"Target '{name}' 已删除"}
 
     def _resolve_target(self, target: Union[str, Dict, None]) -> Dict:
         """解析 target 参数"""
@@ -357,7 +441,10 @@ class BacktestSkill(BaseSkill):
                 return {"type": t["type"], "config": t["config"], "name": target}
             elif target in self._custom_targets:
                 t = self._custom_targets[target]
-                return {"type": t["type"], "config": t["config"], "name": target}
+                if t["type"] == "code":
+                    return {"type": "code", "code": t["code"], "name": target}
+                else:
+                    return {"type": t["type"], "config": t["config"], "name": target}
             else:
                 raise ValueError(f"未知 target: {target}")
 
@@ -405,6 +492,22 @@ class BacktestSkill(BaseSkill):
             direction[returns > threshold] = 1
             direction[returns < -threshold] = -1
             return direction
+
+        elif target_type == "code":
+            # 代码式 target
+            code = target.get("code", "")
+            if not code:
+                raise ValueError("代码式 target 缺少 code")
+
+            # 执行代码
+            local_vars = {"tools": tools, "pd": pd, "np": np}
+            exec(code, local_vars)
+
+            if "calc" not in local_vars:
+                raise ValueError("代码中未定义 calc 函数")
+
+            calc_func = local_vars["calc"]
+            return calc_func(data)
 
         else:
             raise ValueError(f"未知 target 类型: {target_type}")
