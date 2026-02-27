@@ -938,7 +938,9 @@ p值: {ic.get('p_value', 1):.4f}
         )
 
         # 提取价格 (单品种转为 DataFrame)
+        # 后复权价格 (用于计算价差) 和 原始价格 (用于分母)
         prices = tools.data.get_field(data, 'closew')[[symbol]]
+        raw_prices = tools.data.get_field(data, 'close')[[symbol]]
 
         # 4. 获取 alpha (单品种)
         alpha = factor_values[[symbol]]
@@ -949,6 +951,7 @@ p值: {ic.get('p_value', 1):.4f}
             return {"success": False, "message": f"数据量不足: {len(common_idx)} 天"}
 
         prices = prices.loc[common_idx]
+        raw_prices = raw_prices.loc[common_idx]
         alpha = alpha.loc[common_idx]
 
         # 5. 运行回测 (使用统一 backtest 模块)
@@ -956,6 +959,7 @@ p值: {ic.get('p_value', 1):.4f}
             result = tools.backtest.backtest(
                 alpha=alpha,
                 prices=prices,
+                raw_prices=raw_prices,
                 method=method,
                 threshold_long=0,
                 threshold_short=0,
@@ -1086,7 +1090,9 @@ p值: {ic.get('p_value', 1):.4f}
             start_date=start_date_parsed,
             end_date=end_date_parsed
         )
+        # 后复权价格 (用于计算价差) 和 原始价格 (用于分母)
         prices = tools.data.get_field(data, 'closew')
+        raw_prices = tools.data.get_field(data, 'close')
 
         # 3. 获取品种池
         symbols = None
@@ -1098,6 +1104,7 @@ p值: {ic.get('p_value', 1):.4f}
             result = tools.backtest.backtest(
                 alpha=factor_values,
                 prices=prices,
+                raw_prices=raw_prices,
                 universe=symbols,
                 method=method,
                 long_pct=long_pct,

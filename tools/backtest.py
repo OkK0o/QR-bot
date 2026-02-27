@@ -285,6 +285,7 @@ def _normalize_long_only(positions: pd.DataFrame) -> pd.DataFrame:
 def run(
     positions: pd.DataFrame,
     prices: pd.DataFrame,
+    raw_prices: pd.DataFrame = None,
     cost: float = 0.0002,
     slippage: float = 0.0001,
     stop_loss: float = None,
@@ -295,7 +296,10 @@ def run(
 
     Args:
         positions: 仓位矩阵 (日期 × 品种)
-        prices: 价格矩阵 (日期 × 品种)
+        prices: 后复权价格矩阵 (日期 × 品种)，如 closew
+        raw_prices: 原始价格矩阵 (日期 × 品种)，如 close。
+                   如提供，收益率 = (prices[t] - prices[t-1]) / raw_prices[t-1]
+                   不提供则使用简单 pct_change
         cost: 交易成本 (单边)
         slippage: 滑点
         stop_loss: 止损比例
@@ -319,7 +323,14 @@ def run(
         positions = _apply_stops(positions, prices, stop_loss, take_profit)
 
     # 计算收益
-    returns = prices.pct_change()
+    if raw_prices is not None:
+        # 正确方式: (smooth[t] - smooth[t-1]) / raw[t-1]
+        raw_prices = raw_prices.loc[common_idx, common_cols]
+        price_diff = prices.diff()
+        returns = price_diff / raw_prices.shift(1)
+    else:
+        # 简单方式 (当没有原始价格时)
+        returns = prices.pct_change()
 
     # 策略收益 = 昨日仓位 × 今日收益
     portfolio_returns = (positions.shift(1) * returns).sum(axis=1)
@@ -418,6 +429,7 @@ def backtest(
     alpha: pd.DataFrame = None,
     positions: pd.DataFrame = None,
     prices: pd.DataFrame = None,
+    raw_prices: pd.DataFrame = None,
     universe: List[str] = None,
     # 仓位构建参数
     method: str = 'rank_long_short',
@@ -442,7 +454,9 @@ def backtest(
     Args:
         alpha: 因子/信号值 (二选一)
         positions: 仓位矩阵 (二选一)
-        prices: 价格数据 (必需)
+        prices: 后复权价格数据 (必需)，如 closew
+        raw_prices: 原始价格数据 (可选)，如 close
+                   提供后收益率 = (prices[t] - prices[t-1]) / raw_prices[t-1]
         universe: 品种列表 (可选过滤)
         method: 仓位生成方法 (当使用 alpha 时)
         calc_ic: 是否计算 IC (当使用 alpha 时)
@@ -452,8 +466,8 @@ def backtest(
         BacktestResult
 
     Examples:
-        # 从 alpha 回测
-        result = backtest(alpha=my_factor, prices=prices, method='rank_long_short')
+        # 从 alpha 回测 (带原始价格)
+        result = backtest(alpha=my_factor, prices=closew, raw_prices=close)
 
         # 直接仓位回测
         result = backtest(positions=my_positions, prices=prices)
@@ -471,6 +485,8 @@ def backtest(
         if positions is not None:
             positions = positions[[c for c in positions.columns if c in universe]]
         prices = prices[[c for c in prices.columns if c in universe]]
+        if raw_prices is not None:
+            raw_prices = raw_prices[[c for c in raw_prices.columns if c in universe]]
 
     # 构建仓位
     if positions is None:
@@ -490,6 +506,7 @@ def backtest(
     result = run(
         positions=positions,
         prices=prices,
+        raw_prices=raw_prices,
         cost=cost,
         slippage=slippage,
         stop_loss=stop_loss,
@@ -498,7 +515,13 @@ def backtest(
 
     # 计算 IC (可选)
     if calc_ic and alpha is not None:
-        returns = prices.pct_change()
+        # 计算收益率
+        if raw_prices is not None:
+            # 正确方式: (smooth[t] - smooth[t-1]) / raw[t-1]
+            price_diff = prices.diff()
+            returns = price_diff / raw_prices.shift(1)
+        else:
+            returns = prices.pct_change()
         ic_series = _calc.ic(alpha.shift(1), returns)  # 因子滞后一期
         ic_stats = _calc.ic_summary(ic_series)
         result.ic_mean = ic_stats['ic_mean']

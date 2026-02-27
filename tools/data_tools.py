@@ -90,15 +90,19 @@ class DataTools:
         """
         计算收益率
 
+        收益率计算方式（处理主力切换）：
+        - 分子：使用后复权价格 (openw) 计算价差，去除主力切换跳变
+        - 分母：使用原始价格 (open) 作为基准，反映真实交易价格
+
+        公式：ret[t] = (openw[t+1] - openw[t]) / open[t]
+
         时间对齐说明:
-        - forward=True: return[t] = price[t+periods] / price[t] - 1
-          表示"在 t 时刻决策后能获得的收益"
-        - forward=False: return[t] = price[t] / price[t-periods] - 1
-          表示"到 t 时刻为止的历史收益"
+        - forward=True: 未来收益，用于回测和IC测试
+        - forward=False: 历史收益
 
         Args:
             data: MultiIndex DataFrame
-            price_field: 价格字段 ('openw', 'closew', ...)
+            price_field: 后复权价格字段 ('openw', 'closew', ...)
             periods: 持有周期
             forward: True=未来收益(用于回测), False=历史收益
             log_return: True=对数收益率, False=简单收益率
@@ -110,26 +114,37 @@ class DataTools:
         Example:
             >>> # 未来1日收益 (用于IC测试)
             >>> ret = data_tools.get_returns(data, 'openw', periods=1, forward=True)
-            >>> # ret[t] = open[t+1] / open[t] - 1
+            >>> # ret[t] = (openw[t+1] - openw[t]) / open[t]
         """
-        price = self.get_field(data, price_field)
+        # 后复权价格（用于计算价差，去除主力切换跳变）
+        smooth_price = self.get_field(data, price_field)
+
+        # 原始价格（用于作为分母，反映真实交易价格）
+        # 如果字段以 'w' 结尾，去掉 'w' 得到原始字段
+        if price_field.endswith('w'):
+            raw_field = price_field[:-1]  # openw -> open, closew -> close
+        else:
+            raw_field = price_field
+        raw_price = self.get_field(data, raw_field)
 
         if forward:
-            future_price = price.shift(-periods)
-            current_price = price
+            # 未来收益: (smooth[t+periods] - smooth[t]) / raw[t]
+            price_diff = smooth_price.shift(-periods) - smooth_price
 
             if log_return:
-                returns = np.log(future_price / current_price)
+                # 对数收益近似: ln(1 + r) ≈ r (当r较小时)
+                returns = np.log(1 + price_diff / raw_price)
             else:
-                returns = future_price / current_price - 1
+                returns = price_diff / raw_price
         else:
-            current_price = price
-            past_price = price.shift(periods)
+            # 历史收益: (smooth[t] - smooth[t-periods]) / raw[t-periods]
+            price_diff = smooth_price - smooth_price.shift(periods)
+            base_price = raw_price.shift(periods)
 
             if log_return:
-                returns = np.log(current_price / past_price)
+                returns = np.log(1 + price_diff / base_price)
             else:
-                returns = current_price / past_price - 1
+                returns = price_diff / base_price
 
         # 扣除交易成本 (买入 + 卖出)
         if cost > 0:
