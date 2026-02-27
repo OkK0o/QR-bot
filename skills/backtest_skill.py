@@ -168,13 +168,36 @@ class BacktestSkill(BaseSkill):
         self.add_command(
             name="create_target",
             func=self.create_target,
-            description="创建自定义 target (代码式，Agent 生成计算逻辑)",
+            description="""创建自定义 target (Agent 根据用户自然语言描述生成计算代码)
+
+示例代码:
+1. 未来N日收益率:
+   def calc(data):
+       return tools.data.get_returns(data, 'openw', periods=5, forward=True)
+
+2. 未来波动率:
+   def calc(data):
+       close = tools.data.get_field(data, 'closew')
+       ret = close.pct_change()
+       return ret.shift(-5).rolling(5).std() * np.sqrt(252)
+
+3. 最大回撤:
+   def calc(data):
+       close = tools.data.get_field(data, 'closew')
+       future = close.shift(-20) / close.rolling(20).max().shift(-20) - 1
+       return future
+
+4. 涨跌方向:
+   def calc(data):
+       ret = tools.data.get_returns(data, 'openw', periods=1, forward=True)
+       return (ret > 0).astype(int) - (ret < 0).astype(int)
+""",
             args_schema={
                 "type": "object",
                 "properties": {
-                    "name": {"type": "string", "description": "Target名称"},
-                    "description": {"type": "string", "description": "描述"},
-                    "code": {"type": "string", "description": "计算代码，函数签名: def calc(data) -> DataFrame"}
+                    "name": {"type": "string", "description": "Target名称 (如 return_10d, vol_future_5d)"},
+                    "description": {"type": "string", "description": "自然语言描述"},
+                    "code": {"type": "string", "description": "计算代码，必须定义 def calc(data) 函数，返回 DataFrame(index=date, columns=symbols)"}
                 },
                 "required": ["name", "code"]
             }
@@ -379,16 +402,32 @@ class BacktestSkill(BaseSkill):
         description: str = ""
     ) -> Dict[str, Any]:
         """
-        创建自定义 target (代码式)
+        创建自定义 target (Agent 根据用户描述生成代码)
+
+        用户可以用自然语言描述预测目标，Agent 自动生成计算代码。
+        Target 会持久化保存，可在后续回测中使用。
 
         代码格式:
         ```python
         def calc(data):
-            # data: 原始数据 DataFrame (multi-index: date, symbol)
+            # data: 原始 MultiIndex DataFrame
+            #       columns: (symbol, field) 如 ('RB', 'closew')
+            #       index: DatetimeIndex
             # 返回: DataFrame (index=date, columns=symbols)
+
+            # 可用工具:
+            # - tools.data.get_field(data, 'closew') -> DataFrame(date x symbols)
+            # - tools.data.get_returns(data, 'openw', periods=1, forward=True)
+            # - np, pd 已导入
+
             close = tools.data.get_field(data, 'closew')
             return close.shift(-5) / close - 1  # 未来5日收益
         ```
+
+        示例:
+        - "未来10日收益率" -> tools.data.get_returns(data, 'openw', periods=10, forward=True)
+        - "未来5日波动率" -> ret.shift(-5).rolling(5).std() * np.sqrt(252)
+        - "未来最大回撤" -> 计算未来N日内的最大回撤
         """
         # 验证代码
         try:

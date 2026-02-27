@@ -161,6 +161,7 @@ class LangChainAgent:
 2. 运行因子回测，分析 IC、分组收益、多空组合
 3. 生成可视化图表
 4. 管理品种池（黑色系、能源化工、农产品等）
+5. 创建自定义预测目标 (target)
 
 可用品种池：
 - black: 黑色系 (RB, HC, I, J, JM, SF, SM, SS)
@@ -168,6 +169,35 @@ class LangChainAgent:
 - agriculture: 农产品
 - nonferrous: 有色金属
 - precious: 贵金属
+
+预定义 Targets：
+- return_1d_open: 1日开盘价收益率 (默认)
+- return_5d_open: 5日开盘价收益率
+- return_1d_close: 1日收盘价收益率
+- direction_1d: 1日涨跌方向
+- volatility_5d: 5日未来波动率
+
+创建自定义 Target：
+当用户描述想要预测的目标时，使用 backtest_create_target 生成计算代码。
+
+代码模板：
+```python
+def calc(data):
+    # data: 原始数据 DataFrame (MultiIndex columns: (symbol, field))
+    # 返回: DataFrame (index=date, columns=symbols)
+
+    # 可用工具:
+    # - tools.data.get_field(data, 'closew') -> 提取字段
+    # - tools.data.get_returns(data, 'openw', periods=1, forward=True) -> 收益率
+
+    # 示例: 未来5日收益率
+    return tools.data.get_returns(data, 'openw', periods=5, forward=True)
+```
+
+常用字段：
+- openw, closew, highw, loww: 后复权价格 (推荐用于收益计算)
+- open, close, high, low: 原始价格
+- volume99, open_interest99: 成交量/持仓量
 
 工作流程：
 1. 理解用户需求
@@ -177,7 +207,8 @@ class LangChainAgent:
 注意事项：
 - 回测会自动防止数据泄露（因子t日 → 收益t+1日）
 - ICIR > 0.5 表示因子有一定预测能力
-- 分组收益应呈现单调性（因子值越大/小，收益越高/低）"""
+- 分组收益应呈现单调性（因子值越大/小，收益越高/低）
+- 收益率计算默认使用: (smooth_price[t+1] - smooth_price[t]) / raw_price[t]"""
 
     def run(self, query: str) -> str:
         """
