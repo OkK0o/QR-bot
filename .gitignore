@@ -20,8 +20,8 @@ env/
 .DS_Store
 Thumbs.db
 
-# Data (大文件)
-data/
+# Data (大文件，根目录下的 data 文件夹)
+/data/
 *.pkl
 *.parquet
 *.h5
