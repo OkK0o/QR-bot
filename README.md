@@ -44,6 +44,48 @@ pip install -r requirements.txt -i https://pypi.tuna.tsinghua.edu.cn/simple
 python run_agent.py
 ```
 
+## API 配置
+
+### 方式1: 环境变量（推荐）
+
+```bash
+# Windows PowerShell
+$env:DEEPSEEK_API_KEY = "sk-your-key"
+
+# Mac/Linux
+export DEEPSEEK_API_KEY="sk-your-key"
+```
+
+### 方式2: 修改 run_agent.py
+
+```python
+agent = create_quant_agent(
+    api_key="sk-your-key",
+    model="deepseek-chat",        # 普通模型（快）
+    # model="deepseek-reasoner",  # 深度思考模型（强）
+    base_url="https://api.deepseek.com",
+    verbose=True
+)
+```
+
+### 使用其他模型
+
+```python
+# OpenAI
+agent = create_quant_agent(
+    api_key="sk-xxx",
+    model="gpt-4",
+    base_url="https://api.openai.com/v1"
+)
+
+# 本地部署 / 其他兼容接口
+agent = create_quant_agent(
+    api_key="xxx",
+    model="qwen-72b",
+    base_url="http://localhost:8000/v1"
+)
+```
+
 ## 使用示例
 
 ```
