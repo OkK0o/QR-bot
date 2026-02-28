@@ -4,6 +4,7 @@ RiceQuant 数据更新器
 """
 
 import os
+import sys
 import subprocess
 import pickle
 from datetime import datetime, timedelta
@@ -95,8 +96,8 @@ class RQDataUpdater:
         print(f"使用脚本: {script_name}")
         print(f"{'='*60}\n")
 
-        # 构建命令
-        cmd = ["python", script_path, "-t", time_period, "-a", adjust]
+        # 构建命令 (使用当前 Python 解释器，确保 venv 环境一致)
+        cmd = [sys.executable, script_path, "-t", time_period, "-a", adjust]
 
         if symbols:
             cmd.extend(["-s", ",".join(symbols)])
