@@ -349,9 +349,16 @@ def create_quant_agent(
     if data_manager is None:
         data_manager = DataManager()
 
+    # LLM 配置传递给需要生成代码的 Skill
+    llm_config = {
+        'api_key': api_key,
+        'base_url': base_url,
+        'model': model
+    }
+
     skills = {
         'data': DataSkill(data_manager),
-        'factor': FactorSkill(data_manager),
+        'factor': FactorSkill(data_manager, llm_config=llm_config),
         'backtest': BacktestSkill(data_manager),
         'plot': PlotSkill(data_manager),
         'strategy': StrategySkill(data_manager)
