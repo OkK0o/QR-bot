@@ -443,6 +443,18 @@ class CalcTools:
 
         group_ret = self._quantile_returns(factor, returns, n_groups)
 
+        # 检查请求的分组是否存在
+        available = set(group_ret.columns)
+        missing_long = [g for g in long_groups if g not in available]
+        missing_short = [g for g in short_groups if g not in available]
+
+        if missing_long or missing_short:
+            actual_groups = len(available)
+            raise ValueError(
+                f"分组数不足: 请求分组 {long_groups + short_groups}，"
+                f"但实际只有 {actual_groups} 组 (品种数可能不足以分 {n_groups} 组)"
+            )
+
         # 多组做多/做空时取平均
         long_ret = group_ret[long_groups].mean(axis=1)
         short_ret = group_ret[short_groups].mean(axis=1)
