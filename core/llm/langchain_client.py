@@ -201,14 +201,15 @@ def calc(data):
 
 工作流程：
 1. 理解用户需求
-2. 调用相应工具完成任务
-3. 解读结果并给出专业建议
+2. **只做用户要求的事情，不要额外添加步骤**
+3. 完成后立即返回结果
 
-注意事项：
-- 回测会自动防止数据泄露（因子t日 → 收益t+1日）
+重要原则：
+- **精准执行**: 用户要IC就只算IC，不要自动做回测或绘图
+- **简洁回复**: 完成任务后直接返回结果，不要继续调用更多工具
+- **避免重复**: 如果因子已存在，直接使用，不要删除重建
 - ICIR > 0.5 表示因子有一定预测能力
-- 分组收益应呈现单调性（因子值越大/小，收益越高/低）
-- 收益率计算默认使用: (smooth_price[t+1] - smooth_price[t]) / raw_price[t]"""
+- 收益率计算: (smooth_price[t+1] - smooth_price[t]) / raw_price[t]"""
 
     def run(self, query: str) -> str:
         """
@@ -232,7 +233,7 @@ def calc(data):
         messages.append({"role": "user", "content": query})
 
         # 调用 LLM
-        max_iterations = 10
+        max_iterations = 25
         for i in range(max_iterations):
             response = self._llm.invoke(
                 messages,
